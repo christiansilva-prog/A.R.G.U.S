@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import unicodedata
 from datetime import datetime
 
 import requests
@@ -13,6 +14,8 @@ OLLAMA_MODEL = os.getenv("ARGUS_OLLAMA_MODEL", "qwen3:1.7b")
 SYSTEM_PROMPT = (
     "Você é A.R.G.U.S., um assistente local para Windows. Converse em português de forma natural, "
     "sem respostas decoradas. Use ferramentas apenas quando forem necessárias e solicitadas pelo usuário. "
+    "Quando o usuário disser apenas 'música' ou 'sport', entenda que ele quer abrir o Spotify. "
+    "Quando pedir 'mudar música', entenda que ele quer avançar para a próxima faixa no Spotify. "
     "Ações com acesso ao Spotify ou webcam exigem aprovação explícita do usuário; nunca diga que uma ação "
     "foi feita se ela foi negada ou falhou. Não invente acesso ao computador. Você só pode usar as ferramentas "
     "listadas; nunca tente contornar essa limitação."
@@ -54,10 +57,56 @@ class AI:
         response.raise_for_status()
         return response.json().get("message", {})
 
+    @staticmethod
+    def _explicit_spotify_command(user_input):
+        normalized = unicodedata.normalize("NFKD", user_input.casefold())
+        normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+        words = [word for word in normalized.replace("'", " ").split() if word not in {"bala", "argus", "por", "favor"}]
+        while words and words[0] in {"quero", "pode", "abre", "abrir"}:
+            if words[0] == "abre":
+                break
+            words.pop(0)
+        phrase = " ".join(words)
+
+        if phrase in {
+            "musica", "spotify", "sport", "esporte", "abrir musica", "abre musica",
+            "abrir spotify", "abre spotify", "abrir sport", "abre sport",
+        }:
+            return "open_spotify", {}, "Abrindo o Spotify."
+        if phrase in {
+            "mudar musica", "mudar a musica", "trocar musica", "trocar a musica",
+            "proxima musica", "proxima faixa", "pular musica", "pular a musica",
+        }:
+            return "control_spotify", {"action": "next"}, "Avançando para a próxima faixa no Spotify."
+        return None
+
+    def _run_explicit_spotify_command(self, user_input, action, request_permission, tool_executor):
+        name, arguments, success_message = action
+        allowed = bool(request_permission and request_permission(name, arguments))
+        if not allowed:
+            reply = "Tudo bem, não executei a ação no Spotify."
+        elif tool_executor is None:
+            reply = "Não consegui executar a ação no Spotify."
+        else:
+            try:
+                result = tool_executor(name, arguments)
+                reply = success_message if result.get("ok") else f"Não consegui executar a ação no Spotify: {result.get('message', 'erro desconhecido')}"
+            except Exception as exc:
+                reply = f"Não consegui executar a ação no Spotify: {exc}"
+        self._messages.append({"role": "assistant", "content": reply})
+        self._trim_messages()
+        self.add_to_history(user_input, reply)
+        return reply
+
     def get_response(self, user_input, request_permission=None, tool_executor=None):
         """Return a local model reply; never executes tools without a permission callback."""
         with self._lock:
             self._messages.append({"role":"user","content":user_input})
+            explicit_action = self._explicit_spotify_command(user_input)
+            if explicit_action:
+                return self._run_explicit_spotify_command(
+                    user_input, explicit_action, request_permission, tool_executor
+                )
             try:
                 assistant_message = self._request(self._messages[-24:], TOOLS)
             except requests.RequestException as exc:
