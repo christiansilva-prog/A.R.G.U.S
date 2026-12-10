@@ -57,6 +57,7 @@ class WakeWordListener:
                 recognizer = KaldiRecognizer(model, sample_rate)
                 while not self._stop.is_set():
                     audio, _overflowed = stream.read(block_size)
+                    audio = bytes(audio)
                     accepted = recognizer.AcceptWaveform(audio)
                     final = json.loads(recognizer.Result()).get("text", "") if accepted else ""
                     partial = json.loads(recognizer.PartialResult()).get("partial", "") if not accepted else ""
@@ -77,6 +78,7 @@ class WakeWordListener:
         deadline = time.monotonic() + 12
         while not self._stop.is_set() and time.monotonic() < deadline:
             audio, _overflowed = stream.read(block_size)
+            audio = bytes(audio)
             if recognizer.AcceptWaveform(audio):
                 text = json.loads(recognizer.Result()).get("text", "").strip()
                 if text:
