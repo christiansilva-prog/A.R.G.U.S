@@ -627,6 +627,15 @@ class Dashboard:
             self.assistant_overlay.set_status("Iniciando reconhecimento local…")
         return True
 
+    def select_microphone(self, device_id):
+        if not self.wake_listener:
+            return False
+        if not self.wake_listener.set_device(device_id):
+            return False
+        if self.wake_listener.is_running:
+            self.assistant_overlay.set_status("Microfone ativo no dispositivo selecionado")
+        return True
+
     def add_to_chat(self, message):
         """Adiciona uma mensagem ao chat"""
         self.chat_box.configure(state="normal")
@@ -884,13 +893,19 @@ def main():
     dashboard = Dashboard(root)
     root.protocol("WM_DELETE_WINDOW", dashboard.on_closing)
 
-    overlay = AssistantOverlay(root, dashboard.process_message, dashboard.toggle_microphone)
-    dashboard.assistant_overlay = overlay
     dashboard.wake_listener = WakeWordListener(
         on_wake=lambda: root.after(0, overlay.show),
         on_command=overlay.submit_voice,
         on_status=lambda message: root.after(0, overlay.set_status, message),
     )
+    overlay = AssistantOverlay(
+        root,
+        dashboard.process_message,
+        dashboard.toggle_microphone,
+        dashboard.select_microphone,
+        selected_microphone_id=dashboard.wake_listener.device_id,
+    )
+    dashboard.assistant_overlay = overlay
     dashboard.tray = AssistantTray(
         show_assistant=lambda: root.after(0, overlay.show),
         show_dashboard=lambda: root.after(0, root.deiconify),
