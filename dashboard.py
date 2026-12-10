@@ -895,7 +895,7 @@ def main():
 
     dashboard.wake_listener = WakeWordListener(
         on_wake=lambda: root.after(0, overlay.show),
-        on_command=overlay.submit_voice,
+        on_command=lambda text: overlay.submit_voice(text),
         on_status=lambda message: root.after(0, overlay.set_status, message),
     )
     overlay = AssistantOverlay(
