@@ -86,13 +86,16 @@ class AI:
             if not isinstance(arguments, dict):
                 arguments = {}
 
-            if tool_executor is None or name not in {tool["function"]["name"] for tool in TOOLS}:
-                result = {"ok":False,"message":"Ferramenta não autorizada."}
-            elif requires_confirmation(name):
-                allowed = bool(request_permission and request_permission(name, arguments))
-                result = tool_executor(name, arguments) if allowed else {"ok":False,"message":"O usuário negou a ação."}
-            else:
-                result = tool_executor(name, arguments)
+            try:
+                if tool_executor is None or name not in {tool["function"]["name"] for tool in TOOLS}:
+                    result = {"ok":False,"message":"Ferramenta não autorizada."}
+                elif requires_confirmation(name):
+                    allowed = bool(request_permission and request_permission(name, arguments))
+                    result = tool_executor(name, arguments) if allowed else {"ok":False,"message":"O usuário negou a ação."}
+                else:
+                    result = tool_executor(name, arguments)
+            except Exception as exc:
+                result = {"ok":False,"message":str(exc)}
 
             self._messages.append({
                 "role":"tool",
