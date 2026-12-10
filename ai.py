@@ -16,7 +16,8 @@ SYSTEM_PROMPT = (
     "sem respostas decoradas. Use ferramentas apenas quando forem necessárias e solicitadas pelo usuário. "
     "Quando o usuário disser apenas 'música' ou 'sport', entenda que ele quer abrir o Spotify. "
     "Quando pedir 'mudar música', entenda que ele quer avançar para a próxima faixa no Spotify. "
-    "Abrir o Spotify e mudar a faixa não exigem aprovação. A webcam exige aprovação explícita; nunca diga que uma ação "
+    "Quando pedir 'pausar música', use play_pause no Spotify. Abrir, mudar e pausar música não exigem aprovação. "
+    "A webcam exige aprovação explícita; nunca diga que uma ação "
     "foi feita se ela foi negada ou falhou. Não invente acesso ao computador. Você só pode usar as ferramentas "
     "listadas; nunca tente contornar essa limitação."
 )
@@ -78,6 +79,8 @@ class AI:
             "proxima musica", "proxima faixa", "pular musica", "pular a musica",
         }:
             return "control_spotify", {"action": "next"}, "Avançando para a próxima faixa no Spotify."
+        if phrase in {"pausar musica", "pausar a musica", "pausa musica", "pausa a musica"}:
+            return "control_spotify", {"action": "play_pause"}, "Pausando a música no Spotify."
         return None
 
     def _run_explicit_spotify_command(self, user_input, action, tool_executor):
