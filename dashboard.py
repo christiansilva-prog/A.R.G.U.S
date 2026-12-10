@@ -15,13 +15,17 @@ from ai import ai
 from database import db
 from graphs import graph_manager
 from webcam import webcam
-from auth import authenticate_user, register_user
 from notifications import send_notification
 from i18n import get_current_language, get_text, set_language
 from automation import run_automation_tasks
 from reports import export_summary_report
 from plugins import run_plugins
 from voice import voice_assistant
+from assistant_actions import execute_tool
+from assistant_overlay import AssistantOverlay
+from assistant_tray import AssistantTray
+from wake_word import WakeWordListener
+from autostart import set_startup_enabled
 from api_server import app as api_app
 from threading import Thread
 import webbrowser
@@ -51,12 +55,13 @@ class Dashboard:
         self.api_thread = None
         self.api_running = False
         self.current_language = get_current_language()
-        self.logged_in = False
         self.current_theme = get_theme_preference()
+        self.assistant_overlay = None
+        self.wake_listener = None
+        self.tray = None
         
         self.setup_ui()
         self.start_monitoring()
-        self.show_login_window()
 
     def toggle_fullscreen(self, event=None):
         """Alterna tela cheia; F11 ativa e Escape sai."""
@@ -269,9 +274,6 @@ class Dashboard:
         send_btn.pack(side="right")
         
         # Exibir saudaÃ§Ã£o inicial
-        greeting = ai.get_greeting()
-        self.add_to_chat(f"A.R.G.U.S.: {greeting}")
-
     def setup_webcam_panel(self, parent):
         """Configura o painel de webcam"""
         webcam_frame = CTkFrame(parent, fg_color=COLORS['bg_secondary'], corner_radius=10)
@@ -571,63 +573,59 @@ class Dashboard:
         self.theme_btn = theme_btn
 
     def send_message(self, event=None):
-        """Envia uma mensagem para a IA"""
+        """Envia texto ao modelo local sem bloquear a interface."""
         message = self.input_field.get().strip()
-        
         if not message:
             return
-
-        self.add_to_chat(f"VocÃª: {message}")
         self.input_field.delete(0, "end")
+        self.process_message(message)
 
-        message_lower = message.lower()
-        if any(cmd in message_lower for cmd in [
-            "ligue a webcam",
-            "ligar webcam",
-            "ligue webcam",
-            "ativar webcam",
-            "ativa webcam",
-            "abrir webcam",
-            "abrir cÃ¢mera",
-            "ligar a cÃ¢mera",
-            "ligue a cÃ¢mera"
-        ]):
-            self.add_to_chat("A.R.G.U.S.: Recebido. Iniciando a webcam...")
-            self.start_webcam()
-            ai.add_to_history(message, "Comando de webcam recebido.")
+    def process_message(self, message):
+        message = message.strip()
+        if not message:
             return
+        self.add_to_chat(f"Você: {message}")
+        if self.assistant_overlay:
+            self.assistant_overlay.set_busy(True)
+            self.assistant_overlay.set_status("Processando localmente…")
 
-        if any(cmd in message_lower for cmd in [
-            "desligue a webcam",
-            "desligar webcam",
-            "parar webcam",
-            "fechar webcam",
-            "desligar a cÃ¢mera",
-            "parar cÃ¢mera"
-        ]):
-            self.add_to_chat("A.R.G.U.S.: Entendido. Desligando a webcam...")
-            self.stop_webcam()
-            ai.add_to_history(message, "Comando de webcam recebido.")
-            return
+        def run_local_assistant():
+            try:
+                response = ai.get_response(
+                    message,
+                    request_permission=self.assistant_overlay.ask_permission if self.assistant_overlay else None,
+                    tool_executor=execute_tool,
+                )
+            except Exception as exc:
+                response = f"Não consegui concluir a solicitação: {exc}"
+            if response:
+                voice_assistant.speak(response)
+            self.root.after(0, self._finish_assistant_message, response)
 
-        if any(cmd in message_lower for cmd in ["exportar pdf", "export pdf", "pdf"]):
-            self.export_report()
-            self.add_to_chat("A.R.G.U.S.: RelatÃ³rio exportado.")
-            return
+        Thread(target=run_local_assistant, name="argus-local-chat", daemon=True).start()
 
-        if any(cmd in message_lower for cmd in ["plugin", "plugins"]):
-            results = run_plugins()
-            self.add_to_chat("A.R.G.U.S.: " + " | ".join(results or ["Nenhum plugin encontrado"]))
-            return
-
-        if any(cmd in message_lower for cmd in ["fala", "falar", "voice", "voz"]):
-            voice_assistant.speak("Assistente A R G U S ativo")
-            self.add_to_chat("A.R.G.U.S.: Comando de voz processado.")
-            return
-
-        response = ai.get_response(message)
+    def _finish_assistant_message(self, response):
         self.add_to_chat(f"A.R.G.U.S.: {response}")
-        ai.add_to_history(message, response)
+        if self.assistant_overlay:
+            self.assistant_overlay.add_message(f"A.R.G.U.S.: {response}")
+            self.assistant_overlay.set_busy(False)
+            if self.wake_listener and self.wake_listener.is_running:
+                self.assistant_overlay.set_status("Microfone ativo · diga “Bala”")
+            else:
+                self.assistant_overlay.set_status("Microfone pausado")
+
+    def toggle_microphone(self):
+        if not self.wake_listener:
+            return False
+        if self.wake_listener.is_running:
+            self.wake_listener.stop()
+            if self.assistant_overlay:
+                self.assistant_overlay.set_status("Microfone pausado")
+            return False
+        self.wake_listener.start()
+        if self.assistant_overlay:
+            self.assistant_overlay.set_status("Iniciando reconhecimento local…")
+        return True
 
     def add_to_chat(self, message):
         """Adiciona uma mensagem ao chat"""
@@ -661,60 +659,6 @@ class Dashboard:
         """Inicia o thread de monitoramento"""
         self.update_thread = threading.Thread(target=self.monitoring_loop, daemon=True)
         self.update_thread.start()
-
-    def show_login_window(self):
-        """Mostra uma janela simples de login antes de liberar o dashboard."""
-        if self.logged_in:
-            return
-
-        login_window = ctk.CTkToplevel(self.root)
-        login_window.title(get_text('login_title', self.current_language))
-        login_window.geometry("360x260")
-        login_window.transient(self.root)
-        login_window.grab_set()
-
-        ctk.CTkLabel(login_window, text=get_text('login_title', self.current_language), font=("Arial", 16, "bold")).pack(pady=10)
-        ctk.CTkLabel(login_window, text="Crie o primeiro usuário com uma senha de pelo menos 12 caracteres.", font=("Arial", 10)).pack(pady=(0, 10))
-
-        self.login_username = ctk.CTkEntry(login_window, placeholder_text=get_text('username', self.current_language))
-        self.login_username.pack(padx=20, pady=5, fill="x")
-        self.login_password = ctk.CTkEntry(login_window, placeholder_text=get_text('password', self.current_language), show="*")
-        self.login_password.pack(padx=20, pady=5, fill="x")
-
-        def handle_login():
-            user = self.login_username.get().strip()
-            password = self.login_password.get().strip()
-            if authenticate_user(user, password):
-                self.logged_in = True
-                self.add_to_chat("A.R.G.U.S.: Login realizado com sucesso.")
-                login_window.destroy()
-            else:
-                self.add_to_chat(f"A.R.G.U.S.: {get_text('login_failed', self.current_language)}")
-
-        ctk.CTkButton(login_window, text=get_text('login', self.current_language), command=handle_login).pack(pady=10)
-        ctk.CTkButton(login_window, text=get_text('register', self.current_language), command=lambda: self.register_user_dialog(login_window)).pack()
-
-    def register_user_dialog(self, parent):
-        dialog = ctk.CTkToplevel(parent)
-        dialog.title("Registrar")
-        dialog.geometry("320x220")
-        dialog.transient(parent)
-        dialog.grab_set()
-
-        ctk.CTkLabel(dialog, text="Novo usuÃ¡rio", font=("Arial", 14, "bold")).pack(pady=10)
-        username = ctk.CTkEntry(dialog, placeholder_text="UsuÃ¡rio")
-        username.pack(padx=20, pady=5, fill="x")
-        password = ctk.CTkEntry(dialog, placeholder_text="Senha", show="*")
-        password.pack(padx=20, pady=5, fill="x")
-
-        def handle_register():
-            if register_user(username.get().strip(), password.get().strip()):
-                self.add_to_chat("A.R.G.U.S.: UsuÃ¡rio registrado com sucesso.")
-                dialog.destroy()
-            else:
-                self.add_to_chat("A.R.G.U.S.: Falha ao registrar usuÃ¡rio.")
-
-        ctk.CTkButton(dialog, text="Registrar", command=handle_register).pack(pady=10)
 
     def change_language(self, choice):
         self.current_language = choice
@@ -924,8 +868,12 @@ class Dashboard:
             print(f"Erro ao atualizar UI: {e}")
 
     def on_closing(self):
-        """Ao fechar a janela"""
+        """Encerra os recursos locais do A.R.G.U.S."""
         self.monitoring = False
+        if self.wake_listener:
+            self.wake_listener.stop()
+        if self.tray:
+            self.tray.stop()
         if webcam.is_recording:
             webcam.stop_recording()
         self.root.destroy()
@@ -935,6 +883,29 @@ def main():
     root = ctk.CTk()
     dashboard = Dashboard(root)
     root.protocol("WM_DELETE_WINDOW", dashboard.on_closing)
+
+    overlay = AssistantOverlay(root, dashboard.process_message, dashboard.toggle_microphone)
+    dashboard.assistant_overlay = overlay
+    dashboard.wake_listener = WakeWordListener(
+        on_wake=lambda: root.after(0, overlay.show),
+        on_command=overlay.submit_voice,
+        on_status=lambda message: root.after(0, overlay.set_status, message),
+    )
+    dashboard.tray = AssistantTray(
+        show_assistant=lambda: root.after(0, overlay.show),
+        show_dashboard=lambda: root.after(0, root.deiconify),
+        toggle_microphone=lambda: root.after(0, dashboard.toggle_microphone),
+        exit_app=lambda: root.after(0, dashboard.on_closing),
+        disable_startup=lambda: root.after(
+            0,
+            lambda: (set_startup_enabled(False), overlay.set_status("Início automático desativado")),
+        ),
+    )
+    dashboard.tray.start()
+    if set_startup_enabled(True):
+        overlay.set_status("Início automático ativo · carregando microfone")
+    root.withdraw()
+    dashboard.toggle_microphone()
     root.mainloop()
 
 
