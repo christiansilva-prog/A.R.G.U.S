@@ -6,7 +6,7 @@ Monitoramento local do computador e assistente de voz local para Windows.
 
 - O chat usa o Ollama em `127.0.0.1` com o modelo `qwen3:1.7b` por padrão. As conversas não são enviadas a uma API na nuvem.
 - A palavra de ativação **Bala** e o reconhecimento do comando usam Vosk localmente. O áudio é processado em memória e não é salvo.
-- No painel do assistente, use o seletor **Microfone** para pesquisar/escolher qualquer entrada conectada; o A.R.G.U.S. salva a escolha localmente e reinicia a escuta no dispositivo selecionado.
+- No painel do assistente, use o seletor **Microfone** para pesquisar/escolher qualquer entrada conectada. A lista é verificada automaticamente a cada 2 segundos e também pode ser atualizada pelo botão; a escolha é salva localmente.
 - Diga **“Bala, música”** ou **“Bala, abrir música”** para abrir o Spotify. Diga **“Bala, mudar música”** para avançar a faixa e **“Bala, pausar música”** para pausar; abrir e controlar o Spotify não pedem aprovação.
 - O A.R.G.U.S. abre numa janela compacta e fica também na área de notificações do Windows. O microfone pode ser pausado pelo botão ou pelo menu da bandeja.
 - O primeiro uso registra o aplicativo para iniciar na sessão do Windows. Use **Desativar início com Windows** na bandeja para remover essa configuração.
