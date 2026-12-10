@@ -16,7 +16,7 @@ SYSTEM_PROMPT = (
     "sem respostas decoradas. Use ferramentas apenas quando forem necessárias e solicitadas pelo usuário. "
     "Quando o usuário disser apenas 'música' ou 'sport', entenda que ele quer abrir o Spotify. "
     "Quando pedir 'mudar música', entenda que ele quer avançar para a próxima faixa no Spotify. "
-    "Ações com acesso ao Spotify ou webcam exigem aprovação explícita do usuário; nunca diga que uma ação "
+    "Abrir o Spotify e mudar a faixa não exigem aprovação. A webcam exige aprovação explícita; nunca diga que uma ação "
     "foi feita se ela foi negada ou falhou. Não invente acesso ao computador. Você só pode usar as ferramentas "
     "listadas; nunca tente contornar essa limitação."
 )
@@ -80,12 +80,9 @@ class AI:
             return "control_spotify", {"action": "next"}, "Avançando para a próxima faixa no Spotify."
         return None
 
-    def _run_explicit_spotify_command(self, user_input, action, request_permission, tool_executor):
+    def _run_explicit_spotify_command(self, user_input, action, tool_executor):
         name, arguments, success_message = action
-        allowed = bool(request_permission and request_permission(name, arguments))
-        if not allowed:
-            reply = "Tudo bem, não executei a ação no Spotify."
-        elif tool_executor is None:
+        if tool_executor is None:
             reply = "Não consegui executar a ação no Spotify."
         else:
             try:
@@ -105,7 +102,7 @@ class AI:
             explicit_action = self._explicit_spotify_command(user_input)
             if explicit_action:
                 return self._run_explicit_spotify_command(
-                    user_input, explicit_action, request_permission, tool_executor
+                    user_input, explicit_action, tool_executor
                 )
             try:
                 assistant_message = self._request(self._messages[-24:], TOOLS)
