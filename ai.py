@@ -116,15 +116,6 @@ class AI:
         if len(self._messages) > 25:
             self._messages = [self._messages[0], *self._messages[-24:]]
 
-    def get_greeting(self):
-        return "A.R.G.U.S. está pronto para conversar."
-
-    def get_status_message(self):
-        return f"Status local: {self.system_status}. {self.last_status_message}".strip()
-
-    def get_tip(self):
-        return "Peça ao A.R.G.U.S. uma informação ou ação disponível."
-
     def add_to_history(self, user_msg, ai_msg):
         self.conversation_history.append({
             "timestamp":datetime.now(),
