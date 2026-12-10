@@ -7,7 +7,7 @@ import sys
 TOOLS = [
     {"type":"function","function":{"name":"get_system_status","description":"Read local CPU, RAM, disk, and temperature status.","parameters":{"type":"object","properties":{},"required":[]}}},
     {"type":"function","function":{"name":"open_spotify","description":"Open Spotify only. Interpret requests for 'música', 'sport', or 'abrir música' as opening Spotify.","parameters":{"type":"object","properties":{},"required":[]}}},
-    {"type":"function","function":{"name":"control_spotify","description":"Control playback with Windows media keys. Interpret 'mudar música' as action next. The media key may reach whichever player Windows has active. Actions: play_pause, next, previous.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play_pause","next","previous"]}},"required":["action"]}}},
+    {"type":"function","function":{"name":"control_spotify","description":"Control playback with Windows media keys. Interpret 'mudar música' as action next and 'pausar música' as action play_pause. The media key may reach whichever player Windows has active. Actions: play_pause, next, previous.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play_pause","next","previous"]}},"required":["action"]}}},
     {"type":"function","function":{"name":"control_webcam","description":"Start or stop the local webcam after the user approves.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["start","stop"]}},"required":["action"]}}}
 ]
 
