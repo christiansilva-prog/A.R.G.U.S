@@ -45,8 +45,10 @@ class AssistantOverlay:
             command=self._apply_microphone
         ).pack(side="right")
         self._microphone_options = {"Padrão do Windows": None}
+        self._device_signature = None
         self._selected_microphone_id = selected_microphone_id
         self._refresh_microphones()
+        self.window.after(2000, self._poll_microphones)
 
         self.chat = ctk.CTkTextbox(self.window, wrap="word", state="disabled")
         self.chat.pack(fill="both", expand=True, padx=16, pady=12)
@@ -61,23 +63,52 @@ class AssistantOverlay:
         self.send_button.pack(side="right")
 
     def _refresh_microphones(self):
+        self._update_microphones(preserve_text=True)
+
+    def _poll_microphones(self):
+        if not self.window.winfo_exists():
+            return
+        self._update_microphones(preserve_text=True)
+        self.window.after(2000, self._poll_microphones)
+
+    def _update_microphones(self, preserve_text=False):
         try:
             devices = list_input_devices()
         except Exception as exc:
             self.set_status(f"Não consegui listar microfones: {exc}")
             devices = []
 
+        signature = tuple(
+            (device["id"], device["name"], device["host_api"])
+            for device in devices
+        )
+        if signature == self._device_signature:
+            return
+
+        previous_options = self._microphone_options
+        previous_text = self.microphone_selector.get().strip() if preserve_text else ""
+        self._device_signature = signature
         self._microphone_options = {"Padrão do Windows": None}
         for device in devices:
             self._microphone_options[device["label"]] = device["id"]
+
         labels = list(self._microphone_options)
         self.microphone_selector.configure(values=labels)
-        selected = next(
-            (label for label, device_id in self._microphone_options.items()
-             if device_id == self._selected_microphone_id),
-            "Padrão do Windows",
-        )
+        if previous_text and (
+            previous_text not in previous_options
+            or previous_text in self._microphone_options
+        ):
+            selected = previous_text
+        else:
+            selected = next(
+                (label for label, device_id in self._microphone_options.items()
+                 if device_id == self._selected_microphone_id),
+                "Padrão do Windows",
+            )
         self.microphone_selector.set(selected)
+
+        if previous_options != {"Padrão do Windows": None} and signature != ():
+            self.set_status(f"Lista de microfones atualizada · {len(devices)} entrada(s)")
 
     def _apply_microphone(self):
         selection = self.microphone_selector.get().strip()
