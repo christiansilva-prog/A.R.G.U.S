@@ -3,16 +3,18 @@ import threading
 
 import customtkinter as ctk
 from assistant_actions import approval_text
+from wake_word import list_input_devices
 
 
 class AssistantOverlay:
-    def __init__(self, root, on_message, on_toggle_microphone):
+    def __init__(self, root, on_message, on_toggle_microphone, on_select_microphone, selected_microphone_id=None):
         self.root = root
         self.on_message = on_message
         self.on_toggle_microphone = on_toggle_microphone
+        self.on_select_microphone = on_select_microphone
         self.window = ctk.CTkToplevel(root)
         self.window.title("A.R.G.U.S. · Bala")
-        self.window.geometry("440x520")
+        self.window.geometry("440x590")
         self.window.resizable(False, False)
         self.window.attributes("-topmost", True)
         self.window.protocol("WM_DELETE_WINDOW", self.hide)
@@ -27,6 +29,25 @@ class AssistantOverlay:
         self.mic_button.pack(side="right", padx=4)
         ctk.CTkButton(controls, text="—", width=36, command=self.hide).pack(side="right", padx=4)
 
+        microphone_row = ctk.CTkFrame(self.window, fg_color="transparent")
+        microphone_row.pack(fill="x", padx=16, pady=(8, 0))
+        ctk.CTkLabel(microphone_row, text="Microfone", width=76, anchor="w").pack(side="left")
+        self.microphone_selector = ctk.CTkComboBox(
+            microphone_row, values=["Padrão do Windows"], state="normal"
+        )
+        self.microphone_selector.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(microphone_row, text="↻", width=34, command=self._refresh_microphones).pack(side="right")
+
+        microphone_actions = ctk.CTkFrame(self.window, fg_color="transparent")
+        microphone_actions.pack(fill="x", padx=16, pady=(4, 0))
+        ctk.CTkButton(
+            microphone_actions, text="Usar microfone selecionado", width=190,
+            command=self._apply_microphone
+        ).pack(side="right")
+        self._microphone_options = {"Padrão do Windows": None}
+        self._selected_microphone_id = selected_microphone_id
+        self._refresh_microphones()
+
         self.chat = ctk.CTkTextbox(self.window, wrap="word", state="disabled")
         self.chat.pack(fill="both", expand=True, padx=16, pady=12)
         self.add_message("A.R.G.U.S.: Assistente local pronto. Diga “Bala” ou escreva aqui.")
@@ -38,6 +59,43 @@ class AssistantOverlay:
         self.input.bind("<Return>", self._send)
         self.send_button = ctk.CTkButton(entry_row, text="Enviar", width=72, command=self._send)
         self.send_button.pack(side="right")
+
+    def _refresh_microphones(self):
+        try:
+            devices = list_input_devices()
+        except Exception as exc:
+            self.set_status(f"Não consegui listar microfones: {exc}")
+            devices = []
+
+        self._microphone_options = {"Padrão do Windows": None}
+        for device in devices:
+            self._microphone_options[device["label"]] = device["id"]
+        labels = list(self._microphone_options)
+        self.microphone_selector.configure(values=labels)
+        selected = next(
+            (label for label, device_id in self._microphone_options.items()
+             if device_id == self._selected_microphone_id),
+            "Padrão do Windows",
+        )
+        self.microphone_selector.set(selected)
+
+    def _apply_microphone(self):
+        selection = self.microphone_selector.get().strip()
+        device_id = self._microphone_options.get(selection)
+        if selection not in self._microphone_options:
+            matches = [
+                (label, value) for label, value in self._microphone_options.items()
+                if selection and selection.casefold() in label.casefold()
+            ]
+            if len(matches) != 1:
+                self.set_status("Escolha um microfone da lista ou atualize os dispositivos.")
+                return
+            selection, device_id = matches[0]
+
+        if self.on_select_microphone(device_id):
+            self._selected_microphone_id = device_id
+            self.microphone_selector.set(selection)
+            self.set_status(f"Microfone selecionado: {selection}")
 
     def show(self):
         self.window.deiconify()
