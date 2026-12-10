@@ -6,15 +6,15 @@ import sys
 
 TOOLS = [
     {"type":"function","function":{"name":"get_system_status","description":"Read local CPU, RAM, disk, and temperature status.","parameters":{"type":"object","properties":{},"required":[]}}},
-    {"type":"function","function":{"name":"open_spotify","description":"Open the installed Spotify desktop app.","parameters":{"type":"object","properties":{},"required":[]}}},
-    {"type":"function","function":{"name":"control_spotify","description":"Control the active Windows media session after the user approves. Actions: play_pause, next, previous.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play_pause","next","previous"]}},"required":["action"]}}},
+    {"type":"function","function":{"name":"open_spotify","description":"Open Spotify only. Interpret requests for 'música', 'sport', or 'abrir música' as opening Spotify.","parameters":{"type":"object","properties":{},"required":[]}}},
+    {"type":"function","function":{"name":"control_spotify","description":"After approval, control playback with Windows media keys. Interpret 'mudar música' as action next. The media key may reach whichever player Windows has active. Actions: play_pause, next, previous.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["play_pause","next","previous"]}},"required":["action"]}}},
     {"type":"function","function":{"name":"control_webcam","description":"Start or stop the local webcam after the user approves.","parameters":{"type":"object","properties":{"action":{"type":"string","enum":["start","stop"]}},"required":["action"]}}}
 ]
 
 CONFIRMATION_REQUIRED = {"open_spotify","control_spotify","control_webcam"}
 ACTION_LABELS = {
     "open_spotify":"abrir o Spotify",
-    "control_spotify":"enviar um comando de mídia ao reprodutor ativo do Windows",
+    "control_spotify":"avançar ou controlar a reprodução de música",
     "control_webcam":"controlar a webcam"
 }
 
@@ -22,7 +22,7 @@ ACTION_LABELS = {
 def approval_text(name, arguments):
     if name == "control_spotify":
         action = {"play_pause":"play/pause","next":"próxima faixa","previous":"faixa anterior"}.get(arguments.get("action"), "controle de mídia")
-        return f"Enviar {action} ao reprodutor de mídia ativo do Windows. Se outro app estiver tocando, ele pode ser afetado."
+        return f"Enviar {action} ao Spotify usando a tecla multimídia do Windows. O Windows pode encaminhar essa tecla ao reprodutor de mídia ativo."
     if name == "control_webcam":
         return "Iniciar a webcam e transmitir a imagem ao A.R.G.U.S." if arguments.get("action") == "start" else "Parar a webcam."
     return ACTION_LABELS.get(name, "executar esta ação")
