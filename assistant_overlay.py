@@ -92,7 +92,7 @@ class AssistantOverlay:
             entry.insert(0, self.spotify.client_id)
         ctk.CTkLabel(
             dialog,
-            text="Cadastre este Redirect URI no app Spotify:\\nhttp://127.0.0.1:8765/callback",
+            text="Cadastre este Redirect URI no app Spotify:\nhttp://127.0.0.1:8765/callback",
             wraplength=360,
             justify="left",
         ).pack(padx=22, pady=6)
