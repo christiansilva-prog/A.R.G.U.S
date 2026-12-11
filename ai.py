@@ -1,6 +1,7 @@
 """Natural conversation with the local Ollama model and a strict tool allowlist."""
 import json
 import os
+import re
 import threading
 import unicodedata
 from datetime import datetime
@@ -60,6 +61,17 @@ class AI:
 
     @staticmethod
     def _explicit_spotify_command(user_input):
+        raw = re.sub(r"^(?:(?:bala|argus)[,\s:.-]*)+", "", user_input.strip(), flags=re.IGNORECASE)
+        raw = re.sub(r"^(?:(?:quero|por favor|você pode)\s+)+", "", raw, flags=re.IGNORECASE)
+        song = re.match(
+            r"^(?:toque|toca|reproduza|reproduzir|coloque|bota|põe|play)\s+"
+            r"(?:(?:a )?música\s+)?(.+?)\s*[.!?]*$",
+            raw,
+            flags=re.IGNORECASE,
+        )
+        if song and song.group(1).strip():
+            return "play_spotify_track", {"query": song.group(1).strip()}, "Buscando essa música no Spotify."
+
         normalized = unicodedata.normalize("NFKD", user_input.casefold())
         normalized = "".join(char for char in normalized if not unicodedata.combining(char))
         words = [word for word in normalized.replace("'", " ").split() if word not in {"bala", "argus", "por", "favor"}]
@@ -90,7 +102,7 @@ class AI:
         else:
             try:
                 result = tool_executor(name, arguments)
-                reply = success_message if result.get("ok") else f"Não consegui executar a ação no Spotify: {result.get('message', 'erro desconhecido')}"
+                reply = result.get("message", success_message) if result.get("ok") else f"Não consegui executar a ação no Spotify: {result.get('message', 'erro desconhecido')}"
             except Exception as exc:
                 reply = f"Não consegui executar a ação no Spotify: {exc}"
         self._messages.append({"role": "assistant", "content": reply})
