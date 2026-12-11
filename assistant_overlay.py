@@ -3,6 +3,7 @@ import threading
 
 import customtkinter as ctk
 from assistant_actions import approval_text
+from spotify_client import SpotifyClient, SpotifyError
 from wake_word import list_input_devices
 
 
@@ -12,9 +13,10 @@ class AssistantOverlay:
         self.on_message = on_message
         self.on_toggle_microphone = on_toggle_microphone
         self.on_select_microphone = on_select_microphone
+        self.spotify = SpotifyClient()
         self.window = ctk.CTkToplevel(root)
         self.window.title("A.R.G.U.S. · Bala")
-        self.window.geometry("440x590")
+        self.window.geometry("440x650")
         self.window.resizable(False, False)
         self.window.attributes("-topmost", True)
         self.window.protocol("WM_DELETE_WINDOW", self.hide)
@@ -50,6 +52,15 @@ class AssistantOverlay:
         self._refresh_microphones()
         self.window.after(2000, self._poll_microphones)
 
+        self.spotify_row = ctk.CTkFrame(self.window, fg_color="transparent")
+        self.spotify_row.pack(fill="x", padx=16, pady=(8, 0))
+        self.spotify_button = ctk.CTkButton(
+            self.spotify_row,
+            text="Spotify conectado" if self.spotify.is_connected else "Conectar Spotify",
+            command=self._connect_spotify,
+        )
+        self.spotify_button.pack(fill="x")
+
         self.chat = ctk.CTkTextbox(self.window, wrap="word", state="disabled")
         self.chat.pack(fill="both", expand=True, padx=16, pady=12)
         self.add_message("A.R.G.U.S.: Assistente local pronto. Diga “Bala” ou escreva aqui.")
@@ -61,6 +72,55 @@ class AssistantOverlay:
         self.input.bind("<Return>", self._send)
         self.send_button = ctk.CTkButton(entry_row, text="Enviar", width=72, command=self._send)
         self.send_button.pack(side="right")
+
+    def _connect_spotify(self):
+        dialog = ctk.CTkToplevel(self.window)
+        dialog.title("Conectar Spotify")
+        dialog.geometry("410x245")
+        dialog.resizable(False, False)
+        dialog.transient(self.window)
+        dialog.attributes("-topmost", True)
+        ctk.CTkLabel(
+            dialog,
+            text="Cole o Client ID do seu app Spotify. Depois, autorize sua conta no navegador.",
+            wraplength=360,
+            justify="left",
+        ).pack(padx=22, pady=(20, 10))
+        entry = ctk.CTkEntry(dialog, placeholder_text="Client ID")
+        entry.pack(fill="x", padx=22, pady=6)
+        if self.spotify.client_id:
+            entry.insert(0, self.spotify.client_id)
+        ctk.CTkLabel(
+            dialog,
+            text="Cadastre este Redirect URI no app Spotify:\\nhttp://127.0.0.1:8765/callback",
+            wraplength=360,
+            justify="left",
+        ).pack(padx=22, pady=6)
+
+        def authorize():
+            try:
+                self.spotify.set_client_id(entry.get())
+            except SpotifyError as exc:
+                self.set_status(str(exc))
+                return
+            dialog.destroy()
+            self.spotify_button.configure(text="Conectando Spotify…", state="disabled")
+
+            def worker():
+                try:
+                    self.spotify.authorize()
+                    message, button_text = "Spotify conectado.", "Spotify conectado"
+                except Exception as exc:
+                    message, button_text = f"Falha ao conectar Spotify: {exc}", "Conectar Spotify"
+                self.window.after(0, lambda: self._spotify_connection_finished(button_text, message))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        ctk.CTkButton(dialog, text="Autorizar no Spotify", command=authorize).pack(padx=22, pady=(6, 16))
+
+    def _spotify_connection_finished(self, button_text, message):
+        self.spotify_button.configure(text=button_text, state="normal")
+        self.set_status(message)
 
     def _refresh_microphones(self):
         self._update_microphones(preserve_text=True)
